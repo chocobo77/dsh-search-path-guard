@@ -43,3 +43,4 @@ tmp-*/
 docs/GITHUB-PUSH-PIPELINE.md
 docs/TEXT-TOOL-CALL-LEAK.md
 scripts/push-github-api.mjs
+/package-lock.json

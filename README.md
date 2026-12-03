@@ -9,9 +9,9 @@
 
 ## 依据（数据）
 
-74 个历史会话 287 条 `isError` 工具错误中 27 条是坏路径搜索，其中 15 条按官方 GitHub 仓库布局臆测 `deepseek-harness` 安装目录的 pnpm 布局。构成与治理思路见 [wiki/06-data-case.md](wiki/06-data-case.md)。
+74 个历史会话 287 条 `isError` 工具错误中 27 条是坏路径搜索，其中 15 条按官方 GitHub 仓库布局臆测 `deepseek-harness` 安装目录的 pnpm 布局。构成与治理思路（含 1.4.0 两条新防线的数据源）见 [wiki/06-data-case.md](wiki/06-data-case.md)。
 
-载荷守卫的触发事件：某会话一个 `edit` 调用的参数 JSON 在 772 字符处断流（超长转义中文 `new_string`），宿主判 `MALFORMED_RESPONSE`，turn 直接以错误结束——无人重试、无人纠偏。全会话统计（57 会话 / 272 turn-end）显示活跃会话上下文占用中位数 122k、p90 244k：大 payload + 高上下文压力是常态，硬上限因此随占用率自适应收紧。
+载荷守卫的触发事件：某会话一个 `edit` 调用的参数 JSON 在 772 字符处断流（超长转义中文 `new_string`），宿主判 `MALFORMED_RESPONSE`，turn 直接以错误结束——无人重试、无人纠偏。全会话统计（57 会话 / 272 turn-end）显示活跃会话上下文占用中位数 122k、p90 244k：大 payload + 高上下文压力是常态，硬上限因此随占用率自适应收紧。生产验证（2026-12-03 单日）：硬拒 2 次（10548/10847tk）均在下一步拆分自愈，软提醒 11 次、零误伤零死循环。
 
 标记守卫的触发事件：session f2415117（2026-11-26 取证）单轮 31 step 出现 5 次原生工具调用写成的死标记（`skill`×2、`read`×2、`todo_write`），全部是"run_code 干活 + 标记直调"的混合消息——宿主防线"含调用块即豁免"的门控恰好放过，模型收不到任何"未执行"反馈，跨 20 step 重复同一错误；意图全部只在 `run_code` 内补做成功（如 seq 172→180 同参数补读），证明缺的只是反馈通道。
 
@@ -57,10 +57,13 @@
 ## 开发
 
 ```bash
-node scripts/build.mjs            # 构建 dist（自动垫 node_modules 垫片）
-npx vitest run --config vitest.config.ts
-./pack.ps1                        # 打包 tgz 到 release/（或 pack.cmd / pack.sh）
+node scripts/build.mjs                          # 构建 dist（自动垫 node_modules 垫片）
+node scripts/build.mjs tsconfig.typecheck.json  # 仅类型检查（npm run typecheck 等价）
+npx vitest run --config vitest.config.ts        # 89 例全绿（npm test 等价）
+bash pack.sh                                    # 打包 tgz 到 release/（或 pwsh -File pack.ps1 / pack.cmd）
 dsh plugin --profile <profile> add release/dsh-search-path-guard-<版本>.tgz
 ```
+
+构建、测试、打包细节（零安装机制、pack 必含清单、BOM 注意）见 [wiki/05-dev-workflow.md](wiki/05-dev-workflow.md)。
 
 目录结构对齐 `dsh-agent-session-tools` 与 `adaptive-effort-scheduler`：`cordis.yml` 开发组合、`cordis.patch.yml` 安装补丁、`scripts/build.mjs` 免安装构建、`pack.*` 一键打包、`vitest.config.ts` 测试。
